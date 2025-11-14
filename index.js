@@ -1,0 +1,112 @@
+const express = require("express");
+const cors = require("cors");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
+require("dotenv").config();
+
+const app = express();
+const port = process.env.PORT || 3000;
+
+app.use(cors());
+app.use(express.json());
+
+const uri = process.env.MONGO_URI;
+
+
+const client = new MongoClient(uri, {
+  serverApi: {
+    version: ServerApiVersion.v1,
+    strict: true,
+    deprecationErrors: true,
+  }
+});
+
+
+
+async function run() {
+  try {
+    await client.connect();
+    console.log("MongoDB Connected Successfully");
+
+    const db = client.db("habitTrackerDB");
+    const habitsCollection = db.collection("habits");
+
+
+    app.get("/", (req, res) => {
+      res.send("Habit Tracker Local Server Running 🔥");
+    });
+    app.post("/api/habits", async (req, res) => {
+      const habit = req.body;
+      const result = await habitsCollection.insertOne({
+        ...habit,
+        createdAt: new Date(),
+        streak: habit.streak || 0,
+      });
+      res.send(result);
+    });
+    app.get("/api/habits", async (req, res) => {
+      const habits = await habitsCollection.find().toArray();
+      res.send(habits);
+    });
+
+    app.get("/api/public-habits", async (req, res) => {
+      const habits = await habitsCollection.find({ isPublic: true }).toArray();
+      res.send(habits);
+    });
+
+    app.get("/api/my-habits/:email", async (req, res) => {
+      const habits = await habitsCollection.find({ userEmail: req.params.email }).toArray();
+      res.send(habits);
+    });
+
+    app.delete("/api/habits/:id", async (req, res) => {
+      const result = await habitsCollection.deleteOne({
+        _id: new ObjectId(req.params.id),
+      });
+      res.send(result);
+    });
+
+    app.patch("/api/habits/complete/:id", async (req, res) => {
+      const result = await habitsCollection.updateOne(
+        { _id: new ObjectId(req.params.id) },
+        { $inc: { streak: 1 } }
+      );
+      res.send(result);
+    });
+
+    app.get("/api/habits/:id", async (req, res) => {
+      const result = await habitsCollection.findOne({
+        _id: new ObjectId(req.params.id),
+      });
+      res.send(result);
+    });
+
+    app.put("/api/habits/:id", async (req, res) => {
+      const result = await habitsCollection.updateOne(
+        { _id: new ObjectId(req.params.id) },
+        { $set: req.body }
+      );
+      res.send(result);
+    });
+
+    app.get("/api/featured-habits", async (req, res) => {
+  try {
+    const habits = await habitsCollection
+      .find({ isPublic: true }).sort({ createdAt: -1 }).limit(6).toArray();
+
+    res.send(habits);
+  } catch (error) {
+    console.error(" Error fetching featured habits:", error);
+    res.status(500).send({ message: "Failed to load featured habits" });
+  }
+}); 
+
+app.listen(port, () => {
+    console.log(`Server running at http://localhost:${port}`);
+});
+
+} catch (error) {
+    console.log(error);
+}
+}
+
+run().catch(console.dir);
